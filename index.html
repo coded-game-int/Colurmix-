@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0,user-scalable=no"/>
+<meta name="theme-color" content="#0a1628"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="ColorMix Lab"/>
+<title>ColorMix Lab – EDT 202</title>
+<link rel="manifest" href="/manifest.json"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Playfair+Display:wght@700;900&display=swap"/>
+<link rel="apple-touch-icon" href="/icons/icon-192x192.png"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body,#root{min-height:100vh;}
+body{font-family:'Nunito','Segoe UI','Helvetica Neue',Arial,sans-serif;background:linear-gradient(160deg,#060e1a 0%,#0a1628 55%,#0d1f45 100%);-webkit-tap-highlight-color:transparent;overscroll-behavior:none;}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+@keyframes pop{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
+@keyframes slideUp{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:translateY(0)}}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.55}}
+input,textarea,select,button{font-family:'Nunito','Segoe UI',Arial,sans-serif;}
+select option{background:#0a1628;}
+::-webkit-scrollbar{width:5px;}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.15);border-radius:3px;}
+#pwa-bar{display:none;position:fixed;bottom:0;left:0;right:0;z-index:9999;background:linear-gradient(90deg,#0a1628,#112040);border-top:1px solid rgba(201,162,39,0.25);padding:12px 16px;align-items:center;gap:10px;}
+#pwa-bar.show{display:flex;}
+.sw{border:none;cursor:pointer;border-radius:14px;padding:10px 6px;display:flex;flex-direction:column;align-items:center;gap:6px;transition:all .2s;background:rgba(255,255,255,0.06);font-size:13px;font-weight:700;color:white;font-family:Nunito,sans-serif}
+.sw:hover{transform:translateY(-3px);background:rgba(255,255,255,0.11)}
+.sw.on{background:rgba(255,255,255,0.18);transform:translateY(-4px);outline:2px solid #f0c040;outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="offline-bar" style="display:none;position:fixed;top:0;left:0;right:0;z-index:10000;background:#7c3aed;color:#fff;text-align:center;padding:7px;font-size:13px;font-weight:700;font-family:Nunito,sans-serif;">
+  📵 Offline — Lab &amp; Quiz work normally. AI features need internet.
+</div>
+<div id="pwa-bar">
+  <span style="font-size:26px">🎨</span>
+  <div style="flex:1"><div style="color:white;font-weight:800;font-size:14px;font-family:Nunito,sans-serif">Install ColorMix Lab</div><div style="color:rgba(255,255,255,0.45);font-size:12px;font-family:Nunito,sans-serif">Add to Home Screen — works offline!</div></div>
+  <button id="pwa-install" style="background:linear-gradient(135deg,#c9a227,#f0c040);border:none;color:#0a1628;padding:8px 16px;border-radius:40px;cursor:pointer;font-size:13px;font-weight:800;font-family:Nunito,sans-serif">Install</button>
+  <button id="pwa-dismiss" style="background:rgba(255,255,255,0.08);border:none;color:rgba(255,255,255,0.45);padding:8px 12px;border-radius:40px;cursor:pointer;font-size:14px">✕</button>
+</div>
+<div id="root"></div>
+<script>
+// ── PWA install + offline indicator ─────────────────────────────────────────
+let _dp=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();_dp=e;document.getElementById('pwa-bar').classList.add('show');});
+document.getElementById('pwa-install').onclick=async()=>{if(!_dp)return;_dp.prompt();await _dp.userChoice;_dp=null;document.getElementById('pwa-bar').classList.remove('show');};
+document.getElementById('pwa-dismiss').onclick=()=>document.getElementById('pwa-bar').classList.remove('show');
+window.addEventListener('appinstalled',()=>document.getElementById('pwa-bar').classList.remove('show'));
+function setOffline(v){document.getElementById('offline-bar').style.display=v?'block':'none';}
+if(!navigator.onLine)setOffline(true);
+window.addEventListener('online',()=>setOffline(false));
+window.addEventListener('offline',()=>setOffline(true));
+// ── Service Worker (proper file reference — works on Netlify/HTTPS) ──────────
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('/sw.js').catch(()=>{});
+}
+</script>
+<script>
+// ── All logic as plain JS (no JSX/Babel needed) ────────────────────────────
+const {useState,useEffect,useRef,useCallback,createElement:h,Fragment}=React;
+
+const T={navy:"#0a1628",navyMid:"#112040",navyLight:"#1a3a6e",gold:"#c9a227",goldL:"#f0c040",white:"#ffffff",muted:"#8a9ab5",success:"#22c55e",danger:"#ef4444",warn:"#f59e0b",bg:"linear-gradient(160deg,#060e1a 0%,#0a1628 55%,#0d1f45 100%)"};
+
+const COLORS={
+  red:{hex:"#E53935",label:"Red"},blue:{hex:"#1E88E5",label:"Blue"},yellow:{hex:"#FDD835",label:"Yellow"},
+  green:{hex:"#43A047",label:"Green"},orange:{hex:"#FB8C00",label:"Orange"},purple:{hex:"#8E24AA",label:"Purple"},
+  white:{hex:"#EEEEEE",label:"White"},black:{hex:"#263238",label:"Black"},pink:{hex:"#E91E8C",label:"Pink"}
+};
+
+const MIX={
+  "blue+red":{color:"#7B1FA2",name:"Purple / Violet"},"blue+yellow":{color:"#388E3C",name:"Green"},
+  "red+yellow":{color:"#F57C00",name:"Orange"},"blue+green":{color:"#00796B",name:"Teal"},
+  "blue+orange":{color:"#6B4226",name:"Brown"},"blue+purple":{color:"#3949AB",name:"Indigo"},
+  "red+green":{color:"#827717",name:"Olive Brown"},"red+orange":{color:"#D84315",name:"Vermilion"},
+  "red+purple":{color:"#C2185B",name:"Magenta"},"red+pink":{color:"#AD1457",name:"Deep Rose"},
+  "yellow+green":{color:"#CDDC39",name:"Lime"},"yellow+orange":{color:"#FF8F00",name:"Amber"},
+  "yellow+purple":{color:"#5D4037",name:"Muddy Brown"},"green+orange":{color:"#689F38",name:"Muddy Olive"},
+  "orange+purple":{color:"#A0522D",name:"Sienna"},"pink+purple":{color:"#880E4F",name:"Hot Magenta"},
+  "pink+white":{color:"#F8BBD9",name:"Pastel Pink"},"red+white":{color:"#F48FB1",name:"Pink"},
+  "blue+white":{color:"#90CAF9",name:"Sky Blue"},"yellow+white":{color:"#FFFDE7",name:"Cream"},
+  "green+white":{color:"#A5D6A7",name:"Mint Green"},"orange+white":{color:"#FFCCBC",name:"Peach"},
+  "purple+white":{color:"#CE93D8",name:"Lavender"},"red+black":{color:"#7B0000",name:"Maroon"},
+  "blue+black":{color:"#0D1B4B",name:"Navy Blue"},"yellow+black":{color:"#827717",name:"Olive / Dark Yellow"},
+  "green+black":{color:"#1B5E20",name:"Dark Forest Green"},"orange+black":{color:"#7B3F00",name:"Chocolate"},
+  "purple+black":{color:"#301934",name:"Dark Purple"},"pink+black":{color:"#880E4F",name:"Dark Pink"},
+  "black+white":{color:"#9E9E9E",name:"Grey"},"blue+red+yellow":{color:"#5C4033",name:"Dark Brown"}
+};
+
+function getMixResult(sel){
+  const key=[...sel].sort().join("+");
+  if(MIX[key])return MIX[key];
+  for(const[k,v]of Object.entries(MIX))if(JSON.stringify(k.split("+").sort())===JSON.stringify([...sel].sort()))return v;
+  let r=0,g=0,b=0;
+  sel.forEach(c=>{const hx=parseInt((COLORS[c]?.hex||"#888").replace("#",""),16);r+=(hx>>16)&255;g+=(hx>>8)&255;b+=hx&255;});
+  return{color:`#${[r,g,b].map(v=>Math.round(v/sel.length).toString(16).padStart(2,"0")).join("")}`,name:"Mystery Blend"};
+}
+
+const QUIZ_BANK=[
+  {type:"mix",q:"What color do you get when you mix Red + Blue?",answer:"Purple",options:["Purple","Green","Orange","Brown"]},
+  {type:"mix",q:"What color do you get when you mix Blue + Yellow?",answer:"Green",options:["Green","Purple","Orange","Teal"]},
+  {type:"mix",q:"What color do you get when you mix Red + Yellow?",answer:"Orange",options:["Orange","Purple","Green","Brown"]},
+  {type:"mix",q:"Which combination gives you Pink?",answer:"Red + White",options:["Red + White","Red + Blue","Red + Yellow","Red + Black"]},
+  {type:"mix",q:"What do Red + Blue + Yellow make together?",answer:"Dark Brown",options:["Dark Brown","Gray","Black","Purple"]},
+  {type:"mix",q:"White + Black = ?",answer:"Grey",options:["Grey","Silver","Beige","Navy"]},
+  {type:"mix",q:"Which gives Navy Blue?",answer:"Blue + Black",options:["Blue + Black","Blue + Purple","Blue + Brown","Blue + White"]},
+  {type:"mix",q:"Orange + White = ?",answer:"Peach",options:["Peach","Cream","Pink","Salmon"]},
+  {type:"mix",q:"Blue + Green = ?",answer:"Teal",options:["Teal","Cyan","Lime","Olive"]},
+  {type:"mix",q:"Yellow + Green = ?",answer:"Lime",options:["Lime","Olive","Sage","Chartreuse"]},
+  {type:"mix",q:"Red, Blue and Yellow are called:",answer:"Primary Colors",options:["Primary Colors","Secondary Colors","Tertiary Colors","Warm Colors"]},
+  {type:"mix",q:"Orange, Green and Purple are called:",answer:"Secondary Colors",options:["Secondary Colors","Primary Colors","Tertiary Colors","Cool Colors"]},
+  {type:"mix",q:"Red + White = ?",answer:"Pink",options:["Pink","Cream","Peach","Lavender"]},
+  {type:"mix",q:"Blue + White = ?",answer:"Sky Blue",options:["Sky Blue","Lavender","Mint","Cyan"]},
+  {type:"mix",q:"Yellow + Black = ?",answer:"Olive / Dark Yellow",options:["Olive / Dark Yellow","Brown","Green","Grey"]},
+  {type:"identify",q:"What is the name of this color?",colorHex:"#7B1FA2",answer:"Purple",options:["Purple","Maroon","Indigo","Navy Blue"]},
+  {type:"identify",q:"What is the name of this color?",colorHex:"#F57C00",answer:"Orange",options:["Orange","Yellow","Amber","Vermilion"]},
+  {type:"identify",q:"What is the name of this color?",colorHex:"#388E3C",answer:"Green",options:["Green","Teal","Lime","Olive"]},
+  {type:"identify",q:"What is the name of this color?",colorHex:"#F48FB1",answer:"Pink",options:["Pink","Lavender","Peach","Cream"]},
+  {type:"identify",q:"What is the name of this color?",colorHex:"#00796B",answer:"Teal",options:["Teal","Cyan","Green","Indigo"]},
+  {type:"identify",q:"What is the name of this color?",colorHex:"#CDDC39",answer:"Lime",options:["Lime","Yellow","Cream","Mint Green"]},
+  {type:"identify",q:"What is the name of this color?",colorHex:"#9E9E9E",answer:"Grey",options:["Grey","Silver","Blue","Lavender"]},
+  {type:"identify",q:"What is the name of this color?",colorHex:"#CE93D8",answer:"Lavender",options:["Lavender","Pink","Purple","Violet"]},
+];
+
+const KEY="colormix_edt202_v2";
+const SESSION_KEY="colormix_session_v2";
+const TODAY=()=>new Date().toDateString();
+const NOW=()=>Date.now();
+
+// Save/load who is currently logged in (persists across reloads/app reopens)
+function loadSession(){try{const r=localStorage.getItem(SESSION_KEY);return r?JSON.parse(r):null;}catch{return null;}}
+function persistSession(u){try{if(u)localStorage.setItem(SESSION_KEY,JSON.stringify(u));else localStorage.removeItem(SESSION_KEY);}catch{}}
+
+const DEFAULT={
+  students:{
+    "okonkwo":{name:"Chidi Okonkwo",id:"001",history:[],quizScores:[],totalXP:0,usageLog:{},blocked:false,blockReason:""},
+    "eze":{name:"Amaka Eze",id:"002",history:[],quizScores:[],totalXP:120,usageLog:{},blocked:false,blockReason:""},
+    "adeyemi":{name:"Bolaji Adeyemi",id:"003",history:[],quizScores:[],totalXP:95,usageLog:{},blocked:false,blockReason:""},
+    "nwosu":{name:"Ngozi Nwosu",id:"004",history:[],quizScores:[],totalXP:80,usageLog:{},blocked:false,blockReason:""},
+  },
+  settings:{labOpen:true,dailyLimitMin:30,shutdownMsg:"The lab is currently closed. Please wait for your teacher.",tests:[]},
+};
+function load(){try{const r=localStorage.getItem(KEY);return r?JSON.parse(r):DEFAULT;}catch{return DEFAULT;}}
+function persist(d){try{localStorage.setItem(KEY,JSON.stringify(d));}catch{}}
+function fmtTime(sec){if(sec<=0)return"0:00";return`${Math.floor(sec/60)}:${String(sec%60).padStart(2,"0")}`;}
+function secUntilMidnight(){const n=new Date(),m=new Date(n);m.setHours(24,0,0,0);return Math.floor((m-n)/1000);}
+
+// ── Shared UI components (no JSX) ──────────────────────────────────────────
+function Bubble({color,size=48}){
+  return h('div',{style:{width:size,height:size,borderRadius:"50%",background:color,flexShrink:0,
+    boxShadow:`0 4px 20px ${color}99,inset 0 -3px 6px rgba(0,0,0,0.25),inset 0 3px 6px rgba(255,255,255,0.25)`}});
+}
+function XPBar({xp}){
+  const lv=Math.floor(xp/50)+1,pct=(xp%50)/50*100;
+  return h('div',{style:{display:"flex",alignItems:"center",gap:8,fontSize:13}},
+    h('span',{style:{color:T.goldL,fontWeight:800}},`Lv.${lv}`),
+    h('div',{style:{flex:1,height:8,background:"rgba(255,255,255,0.12)",borderRadius:4,overflow:"hidden"}},
+      h('div',{style:{width:`${pct}%`,height:"100%",background:`linear-gradient(90deg,${T.gold},${T.goldL})`,borderRadius:4,transition:"width 0.5s"}})),
+    h('span',{style:{color:T.muted,fontSize:12}},`${xp} XP`));
+}
+function Card({children,style={},onClick}){
+  return h('div',{onClick,style:{background:"rgba(255,255,255,0.06)",backdropFilter:"blur(16px)",border:"1px solid rgba(255,255,255,0.1)",borderRadius:18,padding:20,...style}},children);
+}
+function GoldBtn({children,onClick,style={},disabled=false}){
+  return h('button',{onClick,disabled,style:{padding:"13px 24px",background:disabled?"rgba(255,255,255,0.08)":`linear-gradient(135deg,${T.gold},${T.goldL})`,border:"none",borderRadius:40,color:disabled?"rgba(255,255,255,0.35)":T.navy,fontSize:15,fontWeight:800,cursor:disabled?"not-allowed":"pointer",display:"inline-flex",alignItems:"center",gap:8,...style}},children);
+}
+function NavyBtn({children,onClick,style={}}){
+  return h('button',{onClick,style:{padding:"12px 20px",background:`linear-gradient(135deg,${T.navyLight},#2a5cb8)`,border:"none",borderRadius:40,color:"#fff",fontSize:15,fontWeight:800,cursor:"pointer",display:"inline-flex",alignItems:"center",gap:8,...style}},children);
+}
+function BackBtn({onClick}){
+  return h('button',{onClick,style:{background:"rgba(255,255,255,0.1)",border:"none",color:"#fff",borderRadius:"50%",width:38,height:38,cursor:"pointer",fontSize:18,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}},"←");
+}
+function LabelTxt({children,style={}}){
+  return h('div',{style:{fontSize:11,fontWeight:700,letterSpacing:1,color:T.gold,textTransform:"uppercase",marginBottom:6,...style}},children);
+}
+function FieldInput({value,onChange,placeholder,type="text",rows,maxLength,onKeyDown}){
+  const s={width:"100%",padding:"12px 16px",background:"rgba(255,255,255,0.07)",border:"1.5px solid rgba(255,255,255,0.15)",borderRadius:12,color:"#fff",fontSize:16,outline:"none",marginBottom:14};
+  if(rows)return h('textarea',{value,onChange,placeholder,rows,style:{...s,resize:"vertical"}});
+  return h('input',{type,value,onChange,placeholder,maxLength,onKeyDown,style:s});
+}
+function Toast({msg}){
+  if(!msg)return null;
+  return h('div',{style:{position:"fixed",bottom:24,left:"50%",transform:"translateX(-50%)",background:"rgba(255,255,255,0.96)",color:T.navy,padding:"11px 24px",borderRadius:40,fontWeight:700,fontSize:14,boxShadow:"0 8px 32px rgba(0,0,0,0.35)",zIndex:9999,whiteSpace:"nowrap",pointerEvents:"none"}},msg);
+}
+
+// ── LOGIN PAGE ─────────────────────────────────────────────────────────────
+function LoginPage({data,onLogin}){
+  const[sn,setSn]=useState(""),[id,setId]=useState(""),[tc,setTc]=useState(""),[mode,setMode]=useState("student"),[err,setErr]=useState(""),[showPw,setShowPw]=useState(false);
+  function go(){
+    setErr("");
+    if(mode==="teacher"){if(tc.trim()==="edt202")onLogin({role:"teacher"});else setErr("Wrong teacher code. Try: edt202");return;}
+    const surname=sn.trim().toLowerCase();
+    const stu=data.students[surname];
+    if(!stu){setErr("Surname not found. Ask your teacher to create your account.");return;}
+    if(stu.id!==id.trim()){setErr("Wrong ID number. Check with your teacher.");return;}
+    if(stu.blocked){setErr(`Access blocked: ${stu.blockReason||"Contact your teacher."}`);return;}
+    if(!data.settings.labOpen){setErr(data.settings.shutdownMsg);return;}
+    const today=TODAY();const log=stu.usageLog?.[today]||{usedSec:0,sessions:[]};const used=log.usedSec||0;const limit=(data.settings.dailyLimitMin||30)*60;
+    if(used>=limit){setErr(`Daily limit reached (${data.settings.dailyLimitMin} min). Resets at midnight.`);return;}
+    onLogin({role:"student",key:surname,name:stu.name,id:stu.id});
+  }
+  return h('div',{style:{minHeight:"100vh",background:T.bg,display:"flex",alignItems:"center",justifyContent:"center",padding:20}},
+    h('div',{style:{width:"100%",maxWidth:380,animation:"fadeUp 0.5s ease"}},
+      h('div',{style:{textAlign:"center",marginBottom:24}},
+        h('div',{style:{width:80,height:80,borderRadius:20,background:"rgba(201,162,39,0.12)",border:`2px solid ${T.gold}44`,margin:"0 auto 12px",display:"flex",alignItems:"center",justifyContent:"center",fontSize:44}},"🎨"),
+        h('div',{style:{color:T.goldL,fontFamily:"'Playfair Display',serif",fontSize:22,fontWeight:900,letterSpacing:0.5}},"ColorMix Lab"),
+        h('div',{style:{color:T.muted,fontSize:12,marginTop:4,lineHeight:1.6}},
+          "University of Ilorin · Faculty of Education",h('br'),
+          "Educational Technology · EDT 202 · Group 6",h('br'),
+          h('span',{style:{color:T.gold,fontWeight:700}},"SS1 Colour Science Interactive Lab")
+        )
+      ),
+      h(Card,null,
+        h('div',{style:{display:"flex",background:"rgba(0,0,0,0.25)",borderRadius:40,marginBottom:20,padding:4}},
+          ["student","teacher"].map(r=>h('button',{key:r,onClick:()=>{setMode(r);setErr("");},style:{flex:1,padding:"10px",borderRadius:40,border:"none",cursor:"pointer",background:mode===r?`linear-gradient(135deg,${T.gold},${T.goldL})`:"transparent",color:mode===r?T.navy:"#fff",fontSize:14,fontWeight:800,transition:"all 0.2s"}},r==="student"?"👩‍🎓 Student":"👩‍🏫 Teacher"))
+        ),
+        mode==="student"?h('div',{style:{display:"flex",flexDirection:"column",gap:2}},
+          h(LabelTxt,null,"Surname"),
+          h(FieldInput,{value:sn,onChange:e=>setSn(e.target.value),placeholder:"e.g. Okonkwo"}),
+          h(LabelTxt,null,"3-Digit Student ID"),
+          h(FieldInput,{value:id,onChange:e=>setId(e.target.value.replace(/\D/g,"")),placeholder:"e.g. 001",maxLength:3,onKeyDown:e=>e.key==="Enter"&&go()})
+        ):h('div',null,
+          h(LabelTxt,null,"Teacher Code"),
+          h('div',{style:{position:"relative"}},
+            h('input',{type:showPw?"text":"password",value:tc,onChange:e=>setTc(e.target.value),onKeyDown:e=>e.key==="Enter"&&go(),placeholder:"Enter teacher code",style:{width:"100%",padding:"12px 44px 12px 16px",background:"rgba(255,255,255,0.07)",border:"1.5px solid rgba(255,255,255,0.15)",borderRadius:12,color:"#fff",fontSize:16,outline:"none",marginBottom:14}}),
+            h('button',{onClick:()=>setShowPw(!showPw),style:{position:"absolute",right:12,top:14,background:"none",border:"none",color:T.muted,cursor:"pointer",fontSize:16}},showPw?"🙈":"👁️")
+          )
+        ),
+        err&&h('div',{style:{background:"rgba(239,68,68,0.12)",border:"1px solid rgba(239,68,68,0.3)",borderRadius:10,padding:"10px 14px",color:"#f87171",fontSize:13,marginBottom:14,lineHeight:1.5}},err),
+        h(GoldBtn,{onClick:go,style:{width:"100%",justifyContent:"center",fontSize:16}},mode==="teacher"?"🏫 Enter Teacher Portal":"🚀 Enter Lab")
+      ),
+      h('p',{style:{color:"rgba(255,255,255,0.18)",fontSize:11,textAlign:"center",marginTop:14}},
+        "Demo: surname ",h('b',{style:{color:"rgba(255,255,255,0.35)"}},"okonkwo")," · ID ",h('b',{style:{color:"rgba(255,255,255,0.35)"}},"001")," · Teacher: ",h('b',{style:{color:"rgba(255,255,255,0.35)"}},"edt202")
+      )
+    )
+  );
+}
+
+// ── TIME LIMIT WRAPPER ─────────────────────────────────────────────────────
+const TS_KEY="colormix_ts_"; // prefix + studentKey -> timestamp when they last went active
+function TimeLimitWrapper({user,data,setData,onLogout}){
+  const limitSec=(data.settings.dailyLimitMin||30)*60;
+  const today=TODAY();
+  const stu=data.students[user.key];
+  const log=stu?.usageLog?.[today]||{usedSec:0,sessions:[]};
+  const usedSec=log.usedSec||0;
+  const [remain,setRemain]=useState(Math.max(0,limitSec-usedSec));
+  const [expired,setExpired]=useState(usedSec>=limitSec);
+  const [warned,setWarned]=useState(usedSec>=(limitSec-300));
+  const [active,setActive]=useState(!document.hidden);
+  const accumRef=useRef(0);
+  const lastRef=useRef(NOW());
+  const intRef=useRef(null);
+
+  // On mount: check if any time accrued while the app was closed (background/closed tab)
+  useEffect(()=>{
+    const tsKey=TS_KEY+user.key;
+    const saved=localStorage.getItem(tsKey);
+    if(saved){
+      const elapsed=Math.floor((NOW()-parseInt(saved,10))/1000);
+      localStorage.removeItem(tsKey);
+      if(elapsed>0&&elapsed<86400){ // sanity: ignore if >24h
+        // Add elapsed time to usage
+        setData(prev=>{
+          const s=prev.students[user.key];
+          const td=TODAY();const lg=s?.usageLog?.[td]||{usedSec:0,sessions:[]};
+          const newUsed=Math.min((lg.usedSec||0)+elapsed,limitSec);
+          const nd={...prev,students:{...prev.students,[user.key]:{...s,usageLog:{...(s.usageLog||{}),[td]:{...lg,usedSec:newUsed}}}}};
+          persist(nd);return nd;
+        });
+        const freshUsed=Math.min(usedSec+elapsed,limitSec);
+        const freshRemain=Math.max(0,limitSec-freshUsed);
+        setRemain(freshRemain);
+        if(freshRemain<=0){setExpired(true);return;}
+        if(freshRemain<=300)setWarned(true);
+      }
+    }
+    // Record session login
+    const td=TODAY();
+    setData(prev=>{
+      const s=prev.students[user.key];const lg=s?.usageLog?.[td]||{usedSec:0,sessions:[]};
+      const sessions=[...(lg.sessions||[]),{loginAt:new Date().toLocaleTimeString()}];
+      const nd={...prev,students:{...prev.students,[user.key]:{...s,usageLog:{...(s.usageLog||{}),[td]:{...lg,sessions}}}}};
+      persist(nd);return nd;
+    });
+  },[]);
+
+  function flush(extra=0){
+    const toAdd=accumRef.current+extra;
+    if(!toAdd)return;
+    accumRef.current=0;
+    setData(prev=>{
+      const s=prev.students[user.key];
+      const td=TODAY();const lg=s?.usageLog?.[td]||{usedSec:0,sessions:[]};
+      const nd={...prev,students:{...prev.students,[user.key]:{...s,usageLog:{...(s.usageLog||{}),[td]:{...lg,usedSec:(lg.usedSec||0)+toAdd}}}}};
+      persist(nd);return nd;
+    });
+  }
+
+  useEffect(()=>{
+    if(expired)return;
+    intRef.current=setInterval(()=>{
+      if(!active)return;
+      const now=NOW();const delta=Math.floor((now-lastRef.current)/1000);lastRef.current=now;if(delta<=0)return;
+      accumRef.current+=delta;if(accumRef.current>=10)flush();
+      setRemain(p=>{const n=Math.max(0,p-delta);if(n<=300&&!warned)setWarned(true);if(n<=0){setExpired(true);flush();}return n;});
+    },1000);
+    return()=>{clearInterval(intRef.current);flush();};
+  },[active,expired]);
+
+  // Pause timer when hidden, resume when visible; save timestamp for offline accounting
+  useEffect(()=>{
+    const tsKey=TS_KEY+user.key;
+    const hh=()=>{
+      if(document.hidden){
+        setActive(false);
+        flush();
+        // Save timestamp so we can count time while closed
+        if(!expired)localStorage.setItem(tsKey,String(NOW()));
+      }else{
+        localStorage.removeItem(tsKey);
+        setActive(true);
+        lastRef.current=NOW();
+      }
+    };
+    // Also flush+save on page unload
+    const bye=()=>{flush();if(!expired)localStorage.setItem(tsKey,String(NOW()));};
+    document.addEventListener("visibilitychange",hh);
+    window.addEventListener("pagehide",bye);
+    window.addEventListener("beforeunload",bye);
+    return()=>{
+      document.removeEventListener("visibilitychange",hh);
+      window.removeEventListener("pagehide",bye);
+      window.removeEventListener("beforeunload",bye);
+    };
+  },[expired]);
+
+  // When limit hits 0 during an active session — show expired screen but DON'T clear session
+  // (so if they reopen the app they still see the expired screen, not login)
+  if(expired){
+    return h('div',{style:{minHeight:"100vh",background:T.bg,display:"flex",alignItems:"center",justifyContent:"center",padding:20}},
+      h(Card,{style:{maxWidth:340,width:"100%",textAlign:"center"}},
+        h('div',{style:{fontSize:52,marginBottom:12}},"⏰"),
+        h('div',{style:{fontFamily:"'Playfair Display',serif",fontSize:22,color:"#fff",marginBottom:8}},"Daily Limit Reached"),
+        h('div',{style:{color:T.muted,fontSize:14,lineHeight:1.7,marginBottom:18}},
+          "You have used your ",h('strong',{style:{color:T.goldL}},`${data.settings.dailyLimitMin}-minute`)," daily allowance.",h('br'),"Access resets at ",h('strong',{style:{color:T.goldL}},"12:00 AM")," (midnight)."),
+        h('div',{style:{background:"rgba(201,162,39,0.1)",border:`1px solid ${T.gold}44`,borderRadius:12,padding:"12px 16px",marginBottom:18}},
+          h('div',{style:{fontSize:12,color:T.gold,fontWeight:700,marginBottom:4}},"RESETS IN"),
+          h(CountdownToMidnight,null)
+        ),
+        h(GoldBtn,{onClick:onLogout,style:{width:"100%",justifyContent:"center"}},"← Switch Account")
+      )
+    );
+  }
+
+  return h('div',{style:{minHeight:"100vh",background:T.bg}},
+    h('div',{style:{position:"sticky",top:0,zIndex:100,background:"rgba(10,22,40,0.95)",backdropFilter:"blur(12px)",borderBottom:`1px solid rgba(201,162,39,0.2)`,padding:"8px 16px",display:"flex",alignItems:"center",gap:12}},
+      h('span',{style:{fontSize:14}},"⏱️"),
+      h('div',{style:{flex:1,height:6,background:"rgba(255,255,255,0.1)",borderRadius:3,overflow:"hidden"}},
+        h('div',{style:{width:`${(remain/limitSec)*100}%`,height:"100%",background:remain<300?T.danger:remain<600?T.warn:T.gold,borderRadius:3,transition:"width 1s linear"}})),
+      h('span',{style:{color:remain<300?T.danger:T.goldL,fontWeight:800,fontSize:14,minWidth:50,animation:remain<300?"pulse 1s ease infinite":"none"}},fmtTime(remain)),
+      warned&&remain>0&&h('span',{style:{color:T.warn,fontSize:12,fontWeight:700}},"⚠️ Low!")
+    ),
+    h(StudentApp,{user,data,setData,onLogout})
+  );
+}
+
+// Live countdown to midnight (updates every second)
+function CountdownToMidnight(){
+  const [sec,setSec]=useState(secUntilMidnight());
+  useEffect(()=>{
+    const t=setInterval(()=>setSec(secUntilMidnight()),1000);
+    return()=>clearInterval(t);
+  },[]);
+  return h('div',{style:{fontFamily:"'Playfair Display',serif",fontSize:30,color:T.goldL}},fmtTime(sec));
+}
+
+// ── STUDENT APP ────────────────────────────────────────────────────────────
+function StudentApp({user,data,setData,onLogout}){
+  const [screen,setScreen]=useState("home");
+  const [toast,setToast]=useState("");
+  const showToast=m=>{setToast(m);setTimeout(()=>setToast(""),2500);};
+  const fresh=data.students[user.key];
+  const today=TODAY();
+  const log=fresh?.usageLog?.[today]||{usedSec:0,sessions:[]};
+  const usedMin=Math.round((log.usedSec||0)/60);
+  const todayLogins=(log.sessions||[]).length;
+  const bestScore=fresh?.quizScores?.length?Math.max(...fresh.quizScores.map(q=>q.pct)):0;
+  const activeTest=data.settings.tests?.find(t=>t.active);
+  const limitSec=(data.settings.dailyLimitMin||30)*60;
+
+  function patch(fn){setData(p=>{const nd=fn(p);persist(nd);return nd;});}
+  function saveHistory(entry){patch(p=>{const s=p.students[user.key];return{...p,students:{...p.students,[user.key]:{...s,history:[...(s.history||[]),entry],totalXP:(s.totalXP||0)+10}}};});}
+  function saveQuiz(result){patch(p=>{const s=p.students[user.key];return{...p,students:{...p.students,[user.key]:{...s,quizScores:[...(s.quizScores||[]),result],totalXP:(s.totalXP||0)+result.xpGained}}};});}
+
+  if(screen==="lab") return h(MixingLab,{student:fresh,onSave:saveHistory,onBack:()=>setScreen("home"),showToast});
+  if(screen==="quiz") return h(QuizEngine,{questions:[...QUIZ_BANK].sort(()=>Math.random()-.5).slice(0,10),title:"✏️ Practice Quiz",onSave:saveQuiz,onBack:()=>setScreen("home"),isPractice:true});
+  if(screen==="test"&&activeTest) return h(QuizEngine,{questions:activeTest.questions,title:`📋 ${activeTest.title}`,onSave:saveQuiz,onBack:()=>setScreen("home"),timeLimitSec:activeTest.timeLimitSec||30});
+  if(screen==="history") return h(HistoryPage,{student:fresh,onBack:()=>setScreen("home")});
+  if(screen==="board") return h(Leaderboard,{data,onBack:()=>setScreen("home")});
+
+  return h('div',{style:{padding:"18px 16px 40px",maxWidth:520,margin:"0 auto"}},
+    h(Toast,{msg:toast}),
+    h('div',{style:{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:20}},
+      h('div',{style:{flex:1,marginRight:12}},
+        h('div',{style:{color:"#fff",fontFamily:"'Playfair Display',serif",fontSize:20,fontWeight:900,marginBottom:4}},`Hi, ${user.name.split(" ")[0]}! 👋`),
+        h(XPBar,{xp:fresh?.totalXP||0})
+      ),
+      h('button',{onClick:onLogout,style:{background:"rgba(255,255,255,0.07)",border:"1px solid rgba(255,255,255,0.12)",color:T.muted,padding:"7px 14px",borderRadius:40,cursor:"pointer",fontSize:13,fontWeight:700}},"Logout")
+    ),
+    h(Card,{style:{padding:"12px 16px",marginBottom:14}},
+      h('div',{style:{display:"flex",justifyContent:"space-between",fontSize:12,color:T.muted,marginBottom:6}},
+        h('span',null,"Today's usage: ",h('strong',{style:{color:"#fff"}},`${usedMin} / ${data.settings.dailyLimitMin} min`)),
+        h('span',null,`🔑 ${todayLogins} login${todayLogins!==1?"s":""} today`)
+      ),
+      h('div',{style:{height:6,background:"rgba(255,255,255,0.1)",borderRadius:3,overflow:"hidden"}},
+        h('div',{style:{width:`${Math.min(100,(log.usedSec||0)/limitSec*100)}%`,height:"100%",background:usedMin>=(data.settings.dailyLimitMin*0.9)?T.danger:usedMin>=(data.settings.dailyLimitMin*0.7)?T.warn:T.success,borderRadius:3}}))
+    ),
+    h('div',{style:{display:"flex",gap:8,marginBottom:16}},
+      [{label:"Mixes",v:fresh?.history?.length||0,icon:"🧪",c:"#60a5fa"},{label:"Quizzes",v:fresh?.quizScores?.length||0,icon:"📝",c:T.goldL},{label:"Best",v:bestScore?bestScore+"%":"—",icon:"⭐",c:T.success},{label:"Logins",v:todayLogins,icon:"🔑",c:T.muted}].map(s=>
+        h('div',{key:s.label,style:{flex:1,background:"rgba(255,255,255,0.06)",border:"1px solid rgba(255,255,255,0.09)",borderRadius:14,padding:"10px 6px",textAlign:"center"}},
+          h('div',{style:{fontSize:18}},s.icon),
+          h('div',{style:{color:s.c,fontFamily:"'Playfair Display',serif",fontSize:17,fontWeight:700}},s.v),
+          h('div',{style:{color:T.muted,fontSize:10}},s.label)
+        )
+      )
+    ),
+    activeTest&&h('div',{style:{background:"rgba(201,162,39,0.1)",border:`1px solid ${T.gold}55`,borderRadius:14,padding:"14px 16px",marginBottom:16,display:"flex",alignItems:"center",gap:12,animation:"slideUp .4s ease"}},
+      h('div',{style:{fontSize:28}},"📋"),
+      h('div',{style:{flex:1}},
+        h('div',{style:{color:T.goldL,fontWeight:700,fontSize:14}},`Test Available: ${activeTest.title}`),
+        h('div',{style:{color:T.muted,fontSize:12}},`${activeTest.questions.length} questions · Set by teacher`)
+      ),
+      h(GoldBtn,{onClick:()=>setScreen("test"),style:{padding:"8px 16px",fontSize:13}},"Take →")
+    ),
+    h('div',{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:18}},
+      [
+        {label:"Mixing Lab",icon:"🧪",desc:"Mix colors & discover results",sc:"lab",grad:`linear-gradient(135deg,${T.navyLight},#2a5cb8)`},
+        {label:"Quiz Mode",icon:"✏️",desc:"Test your color knowledge",sc:"quiz",grad:`linear-gradient(135deg,#4a1a6e,#8E24AA)`},
+        {label:"My History",icon:"📋",desc:"View past mixes & scores",sc:"history",grad:`linear-gradient(135deg,#0f4c3a,#1a7a5e)`},
+        {label:"Leaderboard",icon:"🏆",desc:"See class rankings",sc:"board",grad:`linear-gradient(135deg,${T.navy},${T.gold})`},
+      ].map(item=>
+        h('button',{key:item.sc,onClick:()=>setScreen(item.sc),
+          style:{background:item.grad,border:"1px solid rgba(255,255,255,0.1)",borderRadius:20,padding:"18px 14px",cursor:"pointer",textAlign:"left",transition:"all .2s",boxShadow:"0 6px 20px rgba(0,0,0,0.3)",animation:"slideUp .4s ease"},
+          onMouseOver:e=>e.currentTarget.style.transform="translateY(-3px)",
+          onMouseOut:e=>e.currentTarget.style.transform="translateY(0)"},
+          h('div',{style:{fontSize:28,marginBottom:5}},item.icon),
+          h('div',{style:{color:"#fff",fontFamily:"'Playfair Display',serif",fontSize:16}},item.label),
+          h('div',{style:{color:"rgba(255,255,255,0.6)",fontSize:11,marginTop:3}},item.desc)
+        )
+      )
+    ),
+    h('div',{style:{display:"flex",gap:5,justifyContent:"center",marginBottom:6}},
+      Object.values(COLORS).map(c=>h('div',{key:c.label,title:c.label,style:{width:24,height:24,borderRadius:"50%",background:c.hex,boxShadow:`0 2px 8px ${c.hex}88`}}))
+    ),
+    h('div',{style:{color:"rgba(255,255,255,0.18)",fontSize:11,textAlign:"center"}},"ColorMix Lab · SS1 Colour Science · EDT 202 · Unilorin")
+  );
+}
+
+// ── MIXING LAB ─────────────────────────────────────────────────────────────
+function MixingLab({student,onSave,onBack,showToast}){
+  const [sel,setSel]=useState([]),[result,setResult]=useState(null),[mixing,setMixing]=useState(false),[ai,setAi]=useState(""),[loadAi,setLoadAi]=useState(false);
+  function toggle(c){if(result){setResult(null);setAi("");}setSel(p=>p.includes(c)?p.filter(x=>x!==c):p.length<5?[...p,c]:p);}
+  async function doMix(){
+    if(sel.length<2||mixing)return;
+    setMixing(true);setResult(null);setAi("");
+    await new Promise(r=>setTimeout(r,1600));
+    const res=getMixResult(sel);setResult(res);setMixing(false);
+    onSave({colors:sel,result:res,date:new Date().toLocaleDateString(),id:Date.now()});
+    setLoadAi(true);
+    try{
+      const names=sel.map(c=>COLORS[c].label).join(", ");
+      const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:1000,
+          system:"You are a fun engaging colour science teacher for SS1 students in Nigeria. Give a 2–3 sentence educational comment about their colour mix. Mention where this colour appears in everyday Nigerian life, nature, or famous art. Use 1–2 emojis. Be encouraging and educational.",
+          messages:[{role:"user",content:`I mixed ${names} and got ${res.name} (${res.color}). Give me educational facts about this colour!`}]})});
+      const d=await r.json();setAi(d.content?.[0]?.text||"");
+    }catch{setAi("Fantastic mix! Colours are the language of art and science. Keep experimenting! 🎨");}
+    setLoadAi(false);
+  }
+  return h('div',{style:{padding:20,maxWidth:560,margin:"0 auto"}},
+    h('div',{style:{display:"flex",alignItems:"center",gap:12,marginBottom:20}},
+      h(BackBtn,{onClick:onBack}),
+      h('h2',{style:{color:"#fff",margin:0,fontFamily:"'Playfair Display',serif",fontSize:22}},"🧪 Mixing Lab")
+    ),
+    h(Card,{style:{marginBottom:14}},
+      h('div',{style:{fontSize:13,color:T.muted,fontWeight:700,marginBottom:12}},"Pick 2–5 colours to mix:"),
+      h('div',{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(72px,1fr))",gap:8}},
+        Object.entries(COLORS).map(([k,c])=>
+          h('button',{key:k,className:`sw${sel.includes(k)?" on":""}`,onClick:()=>toggle(k)},
+            h(Bubble,{color:c.hex,size:36}),c.label,
+            sel.includes(k)&&h('span',{style:{fontSize:10,color:T.goldL}},`#${sel.indexOf(k)+1}`)
+          )
+        )
+      )
+    ),
+    sel.length>0&&h('div',{style:{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",marginBottom:14}},
+      sel.map((c,i)=>h('div',{key:c,style:{display:"flex",alignItems:"center",gap:5}},
+        i>0&&h('span',{style:{color:T.muted,fontSize:18}},"+"),
+        h(Bubble,{color:COLORS[c].hex,size:30}),
+        h('span',{style:{color:"#fff",fontSize:13,fontWeight:700}},COLORS[c].label)
+      ))
+    ),
+    h('button',{onClick:doMix,disabled:sel.length<2||mixing,style:{width:"100%",padding:"15px",borderRadius:40,border:"none",cursor:sel.length<2||mixing?"not-allowed":"pointer",background:sel.length<2||mixing?"rgba(255,255,255,0.08)":`linear-gradient(135deg,${T.gold},${T.goldL})`,color:sel.length<2||mixing?"rgba(255,255,255,0.3)":T.navy,fontSize:18,fontWeight:800,marginBottom:16,transition:"all .2s",boxShadow:sel.length>=2&&!mixing?`0 6px 24px ${T.gold}55`:"none"}},
+      mixing?h('span',{style:{display:"flex",alignItems:"center",justifyContent:"center",gap:10}},
+        h('span',{style:{display:"inline-block",animation:"spin .9s linear infinite"}},"🌀"),"Mixing…")
+      :"🎨 MIX!"
+    ),
+    result&&h(Card,{style:{textAlign:"center",animation:"fadeUp .45s ease",borderColor:`${result.color}55`}},
+      h('div',{style:{display:"flex",justifyContent:"center",marginBottom:14}},
+        h('div',{style:{width:100,height:100,borderRadius:"50%",background:result.color,boxShadow:`0 0 50px ${result.color}88`,animation:"pop .5s ease"}})
+      ),
+      h('div',{style:{fontFamily:"'Playfair Display',serif",fontSize:24,fontWeight:900,color:"#fff",marginBottom:4}},result.name),
+      h('div',{style:{color:T.muted,fontSize:12,marginBottom:14}},sel.map(c=>COLORS[c].label).join(" + ")),
+      loadAi&&h('div',{style:{color:T.muted,fontSize:13,marginBottom:10}},"✨ Getting colour facts…"),
+      ai&&h('div',{style:{background:"rgba(0,0,0,0.2)",borderRadius:12,padding:"12px 14px",textAlign:"left",marginBottom:12}},
+        h('div',{style:{fontSize:11,fontWeight:700,color:T.gold,marginBottom:5,letterSpacing:.5}},"🤖 AI COLOUR INSIGHTS"),
+        h('div',{style:{color:"rgba(255,255,255,0.88)",fontSize:14,lineHeight:1.65}},ai)
+      ),
+      h('div',{style:{color:T.success,fontWeight:700,fontSize:14}},"+10 XP earned! 🎉")
+    )
+  );
+}
+
+// ── QUIZ ENGINE ────────────────────────────────────────────────────────────
+function QuizEngine({questions,title,onSave,onBack,isPractice,timeLimitSec=30}){
+  const [qIdx,setQIdx]=useState(0),[chosen,setChosen]=useState(null),[score,setScore]=useState(0),[done,setDone]=useState(false),[ai,setAi]=useState(""),[loadAi,setLoadAi]=useState(false),[exitCount,setExitCount]=useState(0),[frozen,setFrozen]=useState(false),[timeLeft,setTimeLeft]=useState(isPractice?null:timeLimitSec);
+  const wrongRef=useRef([]);
+  const scoreRef=useRef(0);
+  const timerRef=useRef(null);
+  const q=questions[qIdx];
+  const total=questions.length;
+
+  // Per-question countdown (teacher tests only)
+  useEffect(()=>{
+    if(isPractice||done||frozen)return;
+    setTimeLeft(timeLimitSec);
+    timerRef.current=setInterval(()=>{
+      setTimeLeft(p=>{
+        if(p<=1){
+          clearInterval(timerRef.current);
+          // Time's up — mark wrong, advance
+          wrongRef.current.push(q?.q||"");
+          const ns=scoreRef.current;
+          setTimeout(()=>{
+            if(qIdx+1>=total)finish(ns);
+            else{setQIdx(i=>i+1);setChosen(null);}
+          },400);
+          return 0;
+        }
+        return p-1;
+      });
+    },1000);
+    return()=>clearInterval(timerRef.current);
+  },[qIdx,isPractice,done,frozen]);
+
+  // Clear timer when answer chosen
+  useEffect(()=>{if(chosen)clearInterval(timerRef.current);},[chosen]);
+
+  useEffect(()=>{
+    if(isPractice)return;
+    const handler=()=>{
+      if(document.hidden){
+        clearInterval(timerRef.current);
+        setExitCount(p=>{
+          const n=p+1;
+          if(n>=2){setFrozen(true);finish(scoreRef.current,true);}
+          return n;
+        });
+      } else {
+        // Resumed — restart timer for current question if not answered
+        if(!chosen&&!frozen&&!done)setTimeLeft(timeLimitSec);
+      }
+    };
+    document.addEventListener("visibilitychange",handler);
+    return()=>document.removeEventListener("visibilitychange",handler);
+  },[isPractice,chosen,frozen,done]);
+
+  function pick(opt){
+    if(chosen||frozen)return;
+    setChosen(opt);
+    const ok=opt===q.answer;
+    if(!ok)wrongRef.current.push(q.q);
+    const ns=score+(ok?1:0);
+    scoreRef.current=ns;
+    if(ok)setScore(ns);
+    setTimeout(()=>{
+      if(qIdx+1>=total)finish(ns);
+      else{setQIdx(i=>i+1);setChosen(null);}
+    },1100);
+  }
+
+  async function finish(fs,forced=false){
+    if(done)return;
+    setDone(true);
+    const pct=Math.round(fs/total*100),xp=fs*15;
+    // isPractice scores are immediately visible; teacher test scores are pending until released
+    onSave({score:fs,total,pct,xpGained:xp,date:new Date().toLocaleDateString(),pending:!isPractice,testTitle:isPractice?undefined:title});
+    setLoadAi(true);
+    try{
+      const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:1000,
+          system:"You are a warm encouraging Nigerian SS1 colour science teacher. Give 3-sentence personalized quiz assessment. If score<70%, gently note what to study. End with Nigerian-flavored encouragement (e.g. 'You sabi colour!', 'E don do well!'). Use 1–2 emojis.",
+          messages:[{role:"user",content:`Student scored ${fs}/${total} (${pct}%). ${forced?"Note: quiz was submitted automatically because student left the page too many times. ":" "}Wrong answers: ${wrongRef.current.join("; ")||"none"}`}]})});
+      const d=await r.json();setAi(d.content?.[0]?.text||"");
+    }catch{setAi(`🎉 You scored ${fs}/${total}! Keep practising — you are getting better every day!`);}
+    setLoadAi(false);
+  }
+
+  if(done){
+    const pct=Math.round(score/total*100);
+    // For teacher tests, always show "awaiting" — score shown only via history after teacher releases
+    if(!isPractice){
+      return h('div',{style:{padding:20,maxWidth:480,margin:"0 auto"}},
+        h(Card,{style:{textAlign:"center",animation:"fadeUp .5s ease"}},
+          h('div',{style:{fontSize:52,marginBottom:8}},"⏳"),
+          h('div',{style:{fontFamily:"'Playfair Display',serif",fontSize:22,color:"#fff",marginBottom:10}},"Test Submitted!"),
+          h('div',{style:{color:T.muted,fontSize:14,lineHeight:1.8,marginBottom:18}},
+            "Your answers have been recorded.",h('br'),h('strong',{style:{color:T.goldL}},"Your result will be released by your teacher."),h('br'),"Check your History page later for your score."
+          ),
+          loadAi&&h('div',{style:{color:T.muted,fontSize:13,marginBottom:10}},"✨ Generating feedback…"),
+          ai&&h('div',{style:{background:"rgba(201,162,39,0.08)",border:`1px solid rgba(201,162,39,0.2)`,borderRadius:12,padding:"12px 14px",textAlign:"left",marginBottom:14}},
+            h('div',{style:{fontSize:11,fontWeight:700,color:T.gold,marginBottom:4,letterSpacing:.5}},"🤖 AI TEACHER FEEDBACK"),
+            h('div',{style:{color:"rgba(255,255,255,0.88)",fontSize:14,lineHeight:1.65}},ai)
+          ),
+          h(GoldBtn,{onClick:onBack,style:{width:"100%",justifyContent:"center"}},"← Back to Menu")
+        )
+      );
+    }
+    return h('div',{style:{padding:20,maxWidth:480,margin:"0 auto"}},
+      h(Card,{style:{textAlign:"center",animation:"fadeUp .5s ease"}},
+        h('div',{style:{fontSize:52,marginBottom:8}},pct>=80?"🏆":pct>=60?"⭐":"📚"),
+        h('div',{style:{fontFamily:"'Playfair Display',serif",fontSize:22,color:"#fff",marginBottom:10}},pct>=80?"🥇 Excellent!":pct>=60?"🥈 Good Job!":"📚 Keep Practising!"),
+        h('div',{style:{position:"relative",width:100,height:100,margin:"0 auto 14px"}},
+          h('svg',{width:"100",height:"100",style:{transform:"rotate(-90deg)"}},
+            h('circle',{cx:"50",cy:"50",r:"44",fill:"none",stroke:"rgba(255,255,255,0.1)",strokeWidth:"9"}),
+            h('circle',{cx:"50",cy:"50",r:"44",fill:"none",stroke:T.gold,strokeWidth:"9",strokeDasharray:`${2*Math.PI*44*pct/100} ${2*Math.PI*44}`,strokeLinecap:"round"})
+          ),
+          h('div',{style:{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",textAlign:"center"}},
+            h('div',{style:{color:"#fff",fontFamily:"'Playfair Display',serif",fontSize:18,fontWeight:900}},`${score}/${total}`),
+            h('div',{style:{color:T.goldL,fontSize:11}},`${pct}%`)
+          )
+        ),
+        loadAi&&h('div',{style:{color:T.muted,fontSize:13,marginBottom:10}},"✨ Generating feedback…"),
+        ai&&h('div',{style:{background:"rgba(201,162,39,0.08)",border:`1px solid rgba(201,162,39,0.2)`,borderRadius:12,padding:"12px 14px",textAlign:"left",marginBottom:14}},
+          h('div',{style:{fontSize:11,fontWeight:700,color:T.gold,marginBottom:4,letterSpacing:.5}},"🤖 AI TEACHER FEEDBACK"),
+          h('div',{style:{color:"rgba(255,255,255,0.88)",fontSize:14,lineHeight:1.65}},ai)
+        ),
+        h('div',{style:{color:T.success,fontWeight:700,marginBottom:16}},`+${score*15} XP earned! 🎉`),
+        h(GoldBtn,{onClick:onBack,style:{width:"100%",justifyContent:"center"}},"← Back to Menu")
+      )
+    );
+  }
+
+  if(!q)return null;
+  const letters=["A","B","C","D"];
+  return h('div',{style:{padding:20,maxWidth:480,margin:"0 auto"}},
+    !isPractice&&exitCount>0&&h('div',{style:{background:"rgba(239,68,68,0.12)",border:"1px solid rgba(239,68,68,0.3)",borderRadius:10,padding:"8px 14px",marginBottom:12,fontSize:13,color:"#f87171",fontWeight:700}},
+      `⚠️ Warning: You left the quiz ${exitCount} time${exitCount>1?"s":""}. ${exitCount>=1?"One more exit will auto-submit your score!":""}`
+    ),
+    h('div',{style:{display:"flex",alignItems:"center",gap:12,marginBottom:18}},
+      h(BackBtn,{onClick:onBack}),
+      h('h2',{style:{color:"#fff",margin:0,fontFamily:"'Playfair Display',serif",fontSize:20}},title),
+      h('div',{style:{marginLeft:"auto",color:T.goldL,fontWeight:700}},`Q${qIdx+1}/${total}`)
+    ),
+    h('div',{style:{height:7,background:"rgba(255,255,255,0.1)",borderRadius:4,marginBottom:timeLeft!==null?6:18,overflow:"hidden"}},
+      h('div',{style:{width:`${(qIdx/total)*100}%`,height:"100%",background:`linear-gradient(90deg,${T.gold},${T.goldL})`,borderRadius:4,transition:"width .5s"}})
+    ),
+    timeLeft!==null&&h('div',{style:{display:"flex",alignItems:"center",gap:8,marginBottom:14}},
+      h('div',{style:{flex:1,height:5,background:"rgba(255,255,255,0.1)",borderRadius:3,overflow:"hidden"}},
+        h('div',{style:{width:`${(timeLeft/timeLimitSec)*100}%`,height:"100%",background:timeLeft<=5?T.danger:timeLeft<=10?T.warn:T.success,borderRadius:3,transition:"width 1s linear"}})
+      ),
+      h('span',{style:{color:timeLeft<=5?T.danger:timeLeft<=10?T.warn:T.muted,fontWeight:800,fontSize:13,minWidth:32,textAlign:"right",animation:timeLeft<=5?"pulse 1s ease infinite":"none"}},`${timeLeft}s`)
+    ),
+    q.type==="identify"&&q.colorHex&&h('div',{style:{display:"flex",justifyContent:"center",marginBottom:16}},
+      h('div',{style:{width:110,height:110,borderRadius:20,background:q.colorHex,boxShadow:`0 0 40px ${q.colorHex}88`,border:"3px solid rgba(255,255,255,0.15)"}})
+    ),
+    h(Card,{style:{marginBottom:14,animation:"fadeUp .35s ease"}},
+      h('div',{style:{color:"#fff",fontSize:17,fontWeight:700,lineHeight:1.5}},q.q)
+    ),
+    h('div',{style:{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}},
+      q.options.map((opt,i)=>{
+        let bg="rgba(255,255,255,0.06)",bdr="1px solid rgba(255,255,255,0.1)",col="#fff";
+        if(chosen){
+          if(opt===q.answer){bg="rgba(34,197,94,0.18)";bdr=`1px solid ${T.success}`;col=T.success;}
+          else if(opt===chosen){bg="rgba(239,68,68,0.18)";bdr=`1px solid ${T.danger}`;col=T.danger;}
+        }
+        return h('button',{key:opt,onClick:()=>pick(opt),disabled:!!chosen,style:{padding:"13px 12px",borderRadius:14,border:bdr,background:bg,color:col,fontWeight:700,fontSize:14,cursor:chosen?"default":"pointer",transition:"all .25s",textAlign:"left",display:"flex",alignItems:"flex-start",gap:8}},
+          h('span',{style:{width:22,height:22,borderRadius:6,background:"rgba(255,255,255,0.1)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:800,flexShrink:0}},letters[i]),opt);
+      })
+    ),
+    h('div',{style:{color:T.muted,fontSize:13,textAlign:"center",marginTop:14}},`Score: ${score} correct so far`)
+  );
+}
+
+// ── HISTORY PAGE ───────────────────────────────────────────────────────────
+function HistoryPage({student,onBack}){
+  return h('div',{style:{padding:20,maxWidth:520,margin:"0 auto"}},
+    h('div',{style:{display:"flex",alignItems:"center",gap:12,marginBottom:20}},
+      h(BackBtn,{onClick:onBack}),
+      h('h2',{style:{color:"#fff",margin:0,fontFamily:"'Playfair Display',serif",fontSize:22}},"📋 My History")
+    ),
+    h('div',{style:{color:T.gold,fontWeight:700,fontSize:14,marginBottom:10}},"🧪 Colour Mixes"),
+    !student?.history?.length
+      ?h(Card,{style:{textAlign:"center",color:T.muted,marginBottom:18}},"No mixes yet! Go to the Mixing Lab 🔬")
+      :h('div',{style:{display:"flex",flexDirection:"column",gap:9,marginBottom:22}},
+          [...student.history].reverse().slice(0,15).map((hx,i)=>
+            h(Card,{key:hx.id||i,style:{padding:"13px 16px",display:"flex",alignItems:"center",gap:14}},
+              h(Bubble,{color:hx.result.color,size:44}),
+              h('div',{style:{flex:1}},
+                h('div',{style:{color:"#fff",fontSize:15,fontWeight:700}},hx.result.name),
+                h('div',{style:{color:T.muted,fontSize:12,marginTop:2}},`${hx.colors.map(c=>COLORS[c]?.label||c).join(" + ")} · ${hx.date}`)
+              ),
+              h('span',{style:{color:T.success,fontSize:13,fontWeight:700}},"+10 XP")
+            )
+          )
+        ),
+    h('div',{style:{color:T.gold,fontWeight:700,fontSize:14,marginBottom:10}},"📝 Quiz Scores"),
+    !student?.quizScores?.length
+      ?h(Card,{style:{textAlign:"center",color:T.muted}},"No quizzes yet! Test your knowledge 📝")
+      :h('div',{style:{display:"flex",flexDirection:"column",gap:9}},
+          [...student.quizScores].reverse().map((s,i)=>
+            h(Card,{key:i,style:{padding:"13px 16px",display:"flex",alignItems:"center",gap:14,opacity:s.pending?0.75:1}},
+              s.pending
+                ?h('div',{style:{width:48,height:48,borderRadius:"50%",background:"rgba(255,255,255,0.08)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,flexShrink:0}},"⏳")
+                :h('div',{style:{position:"relative",width:48,height:48,flexShrink:0}},
+                  h('svg',{width:"48",height:"48",style:{transform:"rotate(-90deg)"}},
+                    h('circle',{cx:"24",cy:"24",r:"20",fill:"none",stroke:"rgba(255,255,255,0.1)",strokeWidth:"5"}),
+                    h('circle',{cx:"24",cy:"24",r:"20",fill:"none",stroke:T.gold,strokeWidth:"5",strokeDasharray:`${2*Math.PI*20*s.pct/100} ${2*Math.PI*20}`,strokeLinecap:"round"})
+                  ),
+                  h('div',{style:{position:"absolute",top:"50%",left:"50%",transform:"translate(-50%,-50%)",color:"#fff",fontSize:10,fontWeight:700,textAlign:"center"}},`${s.pct}%`)
+                ),
+              h('div',{style:{flex:1}},
+                h('div',{style:{color:"#fff",fontSize:15,fontWeight:700}},s.pending?"Result Pending":`${s.score}/${s.total} Correct`),
+                h('div',{style:{color:T.muted,fontSize:12}},s.testTitle||"Practice",` · ${s.date}`),
+                s.pending&&h('div',{style:{color:T.warn,fontSize:11,fontWeight:700,marginTop:2}},"⏳ Awaiting teacher release")
+              ),
+              !s.pending&&h('span',{style:{color:T.success,fontSize:13,fontWeight:700}},`+${s.xpGained} XP`)
+            )
+          )
+        )
+  );
+}
+
+// ── LEADERBOARD ────────────────────────────────────────────────────────────
+function Leaderboard({data,onBack}){
+  const list=Object.values(data.students).sort((a,b)=>(b.totalXP||0)-(a.totalXP||0));
+  const medals=["🥇","🥈","🥉"];
+  return h('div',{style:{padding:20,maxWidth:480,margin:"0 auto"}},
+    h('div',{style:{display:"flex",alignItems:"center",gap:12,marginBottom:20}},
+      h(BackBtn,{onClick:onBack}),
+      h('h2',{style:{color:"#fff",margin:0,fontFamily:"'Playfair Display',serif",fontSize:22}},"🏆 Leaderboard")
+    ),
+    h('div',{style:{display:"flex",flexDirection:"column",gap:10}},
+      list.map((s,i)=>
+        h(Card,{key:s.id,style:{padding:"15px 18px",display:"flex",alignItems:"center",gap:14,borderColor:i===0?`${T.gold}44`:undefined,background:i===0?"rgba(201,162,39,0.1)":undefined}},
+          h('span',{style:{fontSize:28,width:36,textAlign:"center",flexShrink:0}},medals[i]||`#${i+1}`),
+          h('div',{style:{width:42,height:42,borderRadius:"50%",background:`linear-gradient(135deg,${T.navyLight},${T.gold})`,display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontWeight:900,fontSize:18,flexShrink:0}},(s.name||"?")[0]),
+          h('div',{style:{flex:1}},
+            h('div',{style:{color:"#fff",fontSize:15,fontWeight:700}},s.name),
+            h('div',{style:{color:T.muted,fontSize:12,marginTop:2}},`🧪 ${s.history?.length||0} · 📝 ${s.quizScores?.length||0}`)
+          ),
+          h('div',{style:{textAlign:"right"}},
+            h('div',{style:{color:T.goldL,fontFamily:"'Playfair Display',serif",fontSize:22,fontWeight:700}},s.totalXP||0),
+            h('div',{style:{color:T.muted,fontSize:11}},"XP")
+          )
+        )
+      )
+    )
+  );
+}
+
+// ── TEACHER DASHBOARD ──────────────────────────────────────────────────────
+function TeacherDashboard({data,setData,onLogout}){
+  const [tab,setTab]=useState("overview");
+  const [toast,setToast]=useState("");
+  const showToast=m=>{setToast(m);setTimeout(()=>setToast(""),2500);};
+  function patch(fn){setData(p=>{const nd=typeof fn==="function"?fn(p):{...p,...fn};persist(nd);return nd;});}
+
+  return h('div',{style:{minHeight:"100vh",background:T.bg}},
+    h(Toast,{msg:toast}),
+    h('div',{style:{position:"sticky",top:0,zIndex:100,background:"rgba(10,22,40,0.97)",backdropFilter:"blur(12px)",borderBottom:`1px solid rgba(201,162,39,0.2)`,padding:"12px 16px",display:"flex",alignItems:"center",justifyContent:"space-between"}},
+      h('div',null,
+        h('div',{style:{color:T.goldL,fontFamily:"'Playfair Display',serif",fontSize:18,fontWeight:900}},"🏫 Teacher Portal"),
+        h('div',{style:{color:T.muted,fontSize:11}},"ColorMix Lab · EDT 202 · Unilorin")
+      ),
+      h('button',{onClick:onLogout,style:{background:"rgba(255,255,255,0.07)",border:"1px solid rgba(255,255,255,0.12)",color:T.muted,padding:"7px 14px",borderRadius:40,cursor:"pointer",fontSize:13,fontWeight:700}},"Logout")
+    ),
+    !data.settings.labOpen&&h('div',{style:{background:"rgba(239,68,68,0.12)",borderBottom:"1px solid rgba(239,68,68,0.3)",padding:"10px 18px",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}},
+      h('span',{style:{color:"#f87171",fontSize:13,fontWeight:700}},"🔴 Lab is currently CLOSED to students"),
+      h('button',{onClick:()=>patch(p=>({...p,settings:{...p.settings,labOpen:true}})),style:{background:T.success,border:"none",color:"#fff",padding:"6px 14px",borderRadius:40,cursor:"pointer",fontSize:13,fontWeight:700}},"Open ✅")
+    ),
+    h('div',{style:{display:"flex",gap:2,padding:"12px 16px 0",borderBottom:`1px solid rgba(255,255,255,0.07)`,overflowX:"auto"}},
+      [["overview","📊 Overview"],["accounts","👥 Accounts"],["tests","📋 Tests"],["settings","⚙️ Settings"]].map(([t,label])=>
+        h('button',{key:t,onClick:()=>setTab(t),style:{padding:"10px 16px",borderRadius:"10px 10px 0 0",border:"none",cursor:"pointer",whiteSpace:"nowrap",background:tab===t?"rgba(255,255,255,0.09)":"transparent",color:tab===t?"#fff":T.muted,fontSize:14,fontWeight:700,borderBottom:tab===t?`2px solid ${T.gold}`:"2px solid transparent"}},label)
+      )
+    ),
+    h('div',{style:{padding:"18px 16px 40px",maxWidth:720,margin:"0 auto"}},
+      tab==="overview"&&h(OverviewTab,{data,patch}),
+      tab==="accounts"&&h(AccountsTab,{data,patch,showToast}),
+      tab==="tests"&&h(TestsTab,{data,patch,showToast}),
+      tab==="settings"&&h(SettingsTab,{data,patch,showToast})
+    )
+  );
+}
+
+function OverviewTab({data,patch}){
+  const students=Object.values(data.students);
+  const totalMixes=students.reduce((a,s)=>a+(s.history?.length||0),0);
+  const totalQuizzes=students.reduce((a,s)=>a+(s.quizScores?.length||0),0);
+  const allScores=students.flatMap(s=>s.quizScores||[]);
+  const avgScore=allScores.length?Math.round(allScores.reduce((a,q)=>a+q.pct,0)/allScores.length):0;
+  const today=TODAY();
+  const activeToday=students.filter(s=>(s.usageLog?.[today]?.sessions||[]).length>0).length;
+
+  return h('div',null,
+    h('div',{style:{display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:12,marginBottom:20}},
+      [{icon:"👥",label:"Students",value:students.length,color:T.success},{icon:"🧪",label:"Total Mixes",value:totalMixes,color:"#60a5fa"},{icon:"📝",label:"Quizzes Done",value:totalQuizzes,color:T.goldL},{icon:"⭐",label:"Avg Score",value:avgScore+"%",color:T.warn},{icon:"🔑",label:"Active Today",value:activeToday,color:"#c084fc"},{icon:"📋",label:"Tests Set",value:(data.settings.tests||[]).length,color:T.success}].map(s=>
+        h(Card,{key:s.label,style:{padding:18}},
+          h('div',{style:{fontSize:24,marginBottom:5}},s.icon),
+          h('div',{style:{color:s.color,fontFamily:"'Playfair Display',serif",fontSize:26,fontWeight:700}},s.value),
+          h('div',{style:{color:T.muted,fontSize:13,marginTop:2}},s.label)
+        )
+      )
+    ),
+    h('button',{onClick:()=>patch(p=>({...p,settings:{...p.settings,labOpen:!p.settings.labOpen}})),style:{width:"100%",padding:"14px",borderRadius:40,border:"none",cursor:"pointer",background:data.settings.labOpen?"linear-gradient(135deg,#c62828,#ef4444)":"linear-gradient(135deg,#16a34a,#22c55e)",color:"#fff",fontSize:16,fontWeight:800,boxShadow:"0 6px 18px rgba(0,0,0,0.3)",marginBottom:10}},
+      data.settings.labOpen?"🔴 Close Lab for Students":"✅ Open Lab for Students"
+    ),
+    h('p',{style:{color:T.muted,fontSize:12,textAlign:"center"}},"This immediately blocks or allows all student access")
+  );
+}
+
+function AccountsTab({data,patch,showToast}){
+  const [view,setView]=useState("list");
+  const [newName,setNewName]=useState(""),[newSurname,setNewSurname]=useState(""),[newId,setNewId]=useState(""),[err,setErr]=useState(""),[success,setSuccess]=useState(""),[delConfirm,setDelConfirm]=useState(null),[blockingId,setBlockingId]=useState(null),[blockReason,setBlockReason]=useState("");
+  const students=Object.entries(data.students).map(([k,s])=>({key:k,...s})).sort((a,b)=>(b.totalXP||0)-(a.totalXP||0));
+  const today=TODAY();const limitSec=(data.settings.dailyLimitMin||30)*60;
+
+  function createAccount(){
+    setErr("");setSuccess("");
+    if(!newName.trim()||!newSurname.trim()||!newId.trim()){setErr("All fields are required.");return;}
+    if(!/^\d{3}$/.test(newId.trim())){setErr("ID must be exactly 3 digits (e.g. 005).");return;}
+    const key=newSurname.trim().toLowerCase().replace(/\s+/g,"");
+    if(data.students[key]){setErr(`Surname key "${key}" already exists.`);return;}
+    patch(p=>({...p,students:{...p.students,[key]:{name:`${newName.trim()} ${newSurname.trim()}`.trim(),id:newId.trim(),history:[],quizScores:[],totalXP:0,usageLog:{},blocked:false,blockReason:""}}}));
+    setSuccess(`✅ Account created!\nSurname to login: ${key}\nID: ${newId.trim()}`);
+    setNewName("");setNewSurname("");setNewId("");
+  }
+  function doBlock(key,reason){
+    patch(p=>({...p,students:{...p.students,[key]:{...p.students[key],blocked:!p.students[key].blocked,blockReason:reason||""}}}));
+    setBlockingId(null);setBlockReason("");showToast(data.students[key]?.blocked?"Student unblocked":"Student blocked");
+  }
+  function doDelete(key){
+    patch(p=>{const s={...p.students};delete s[key];return{...p,students:s};});setDelConfirm(null);showToast("Account deleted");
+  }
+  function resetStudent(key){
+    patch(p=>({...p,students:{...p.students,[key]:{...p.students[key],history:[],quizScores:[],totalXP:0,usageLog:{}}}}));showToast("Student data reset");
+  }
+
+  if(view==="create")return h('div',{style:{animation:"fadeUp .4s ease"}},
+    h('div',{style:{display:"flex",alignItems:"center",gap:12,marginBottom:20}},
+      h(BackBtn,{onClick:()=>{setView("list");setErr("");setSuccess("");}}),
+      h('h3',{style:{color:"#fff",margin:0,fontFamily:"'Playfair Display',serif",fontSize:20}},"➕ Create Student Account")
+    ),
+    h(Card,{style:{display:"flex",flexDirection:"column",gap:2}},
+      h(LabelTxt,null,"First Name"),
+      h(FieldInput,{value:newName,onChange:e=>setNewName(e.target.value),placeholder:"e.g. Chidi"}),
+      h(LabelTxt,null,"Surname (used to login)"),
+      h(FieldInput,{value:newSurname,onChange:e=>setNewSurname(e.target.value),placeholder:"e.g. Okonkwo"}),
+      h(LabelTxt,null,"3-Digit Student ID"),
+      h(FieldInput,{value:newId,onChange:e=>setNewId(e.target.value.replace(/\D/g,"")),placeholder:"e.g. 005",maxLength:3}),
+      h('div',{style:{background:"rgba(201,162,39,0.1)",border:`1px solid ${T.gold}33`,borderRadius:10,padding:"10px 14px",marginBottom:10}},
+        h('div',{style:{color:T.goldL,fontSize:13,fontWeight:700,lineHeight:1.6}},"💡 Students login with their ",h('b',null,"surname")," (lowercase) and ",h('b',null,"3-digit ID"),". Write these down and give to the student.")
+      ),
+      err&&h('div',{style:{background:"rgba(239,68,68,0.12)",borderRadius:10,padding:"10px 14px",color:"#f87171",fontSize:13,marginBottom:8}},err),
+      success&&h('div',{style:{background:"rgba(34,197,94,0.12)",borderRadius:10,padding:"12px 14px",color:T.success,fontSize:13,fontWeight:700,whiteSpace:"pre-line",marginBottom:8}},success),
+      h(GoldBtn,{onClick:createAccount,style:{width:"100%",justifyContent:"center",fontSize:16}},"✅ Create Account")
+    )
+  );
+
+  return h('div',null,
+    h('div',{style:{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:16}},
+      h('div',{style:{color:"#fff",fontFamily:"'Playfair Display',serif",fontSize:18}},`Students (${students.length})`),
+      h(GoldBtn,{onClick:()=>{setView("create");setErr("");setSuccess("");},style:{fontSize:13,padding:"10px 18px"}},"➕ New Account")
+    ),
+    h('div',{style:{display:"flex",flexDirection:"column",gap:10}},
+      students.map((s,i)=>{
+        const lg=s.usageLog?.[today]||{usedSec:0,sessions:[]};
+        const usedMin=Math.round((lg.usedSec||0)/60);
+        const pct=Math.min(100,(lg.usedSec||0)/limitSec*100);
+        return h(Card,{key:s.key,style:{borderColor:s.blocked?"rgba(239,68,68,0.3)":undefined}},
+          h('div',{style:{display:"flex",alignItems:"center",gap:12,marginBottom:10}},
+            h('div',{style:{width:44,height:44,borderRadius:"50%",background:`linear-gradient(135deg,${T.navyLight},${T.gold})`,display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontWeight:900,fontSize:18,flexShrink:0}},(s.name||"?")[0]),
+            h('div',{style:{flex:1}},
+              h('div',{style:{color:"#fff",fontWeight:700}},s.name,s.blocked&&h('span',{style:{color:T.danger,fontSize:12}}," 🔒 BLOCKED")),
+              h('div',{style:{color:T.muted,fontSize:12}},"Surname: ",h('b',{style:{color:"rgba(255,255,255,0.6)"}},s.key)," · ID: ",h('b',{style:{color:"rgba(255,255,255,0.6)"}},s.id))
+            ),
+            h('div',{style:{color:T.goldL,fontFamily:"'Playfair Display',serif",fontSize:18,fontWeight:700,flexShrink:0}},`${s.totalXP||0} XP`)
+          ),
+          h(XPBar,{xp:s.totalXP||0}),
+          h('div',{style:{marginTop:10,marginBottom:6}},
+            h('div',{style:{display:"flex",justifyContent:"space-between",fontSize:12,color:T.muted,marginBottom:4}},
+              h('span',null,`Today: ${usedMin}/${data.settings.dailyLimitMin} min`),
+              h('span',null,`🔑 ${(lg.sessions||[]).length} login${(lg.sessions||[]).length!==1?"s":""} today`)
+            ),
+            h('div',{style:{height:5,background:"rgba(255,255,255,0.1)",borderRadius:3,overflow:"hidden"}},
+              h('div',{style:{width:`${pct}%`,height:"100%",background:pct>=90?T.danger:pct>=70?T.warn:T.success,borderRadius:3}}))
+          ),
+          h('div',{style:{display:"flex",gap:12,fontSize:12,color:T.muted,marginBottom:10,flexWrap:"wrap"}},
+            h('span',null,`🧪 ${s.history?.length||0} mixes`),
+            h('span',null,`📝 ${s.quizScores?.length||0} quizzes`),
+            h('span',null,`⭐ Avg: ${s.quizScores?.length?Math.round(s.quizScores.reduce((a,q)=>a+q.pct,0)/s.quizScores.length):0}%`)
+          ),
+          h('div',{style:{display:"flex",gap:8,flexWrap:"wrap"}},
+            blockingId===s.key?h('div',{style:{width:"100%"}},
+              h(FieldInput,{value:blockReason,onChange:e=>setBlockReason(e.target.value),placeholder:"Reason for blocking (optional)"}),
+              h('div',{style:{display:"flex",gap:8}},
+                h('button',{onClick:()=>doBlock(s.key,blockReason),style:{flex:1,padding:"9px",borderRadius:10,border:"none",background:T.danger,color:"#fff",fontWeight:700,cursor:"pointer"}},"Confirm Block"),
+                h('button',{onClick:()=>setBlockingId(null),style:{flex:1,padding:"9px",borderRadius:10,border:"1px solid rgba(255,255,255,0.15)",background:"transparent",color:T.muted,cursor:"pointer"}},"Cancel")
+              )
+            ):h(Fragment,null,
+              h('button',{onClick:()=>resetStudent(s.key),style:{padding:"7px 12px",borderRadius:10,border:`1px solid rgba(245,158,11,0.3)`,background:"transparent",color:T.warn,fontSize:12,fontWeight:700,cursor:"pointer"}},"🔄 Reset"),
+              h('button',{onClick:()=>{if(s.blocked)doBlock(s.key,"");else setBlockingId(s.key);},style:{padding:"7px 12px",borderRadius:10,border:`1px solid ${s.blocked?"rgba(34,197,94,0.3)":"rgba(239,68,68,0.3)"}`,background:"transparent",color:s.blocked?T.success:T.danger,fontSize:12,fontWeight:700,cursor:"pointer"}},s.blocked?"✅ Unblock":"🔒 Block"),
+              delConfirm===s.key
+                ?h(Fragment,null,
+                    h('button',{onClick:()=>doDelete(s.key),style:{padding:"7px 12px",borderRadius:10,border:"none",background:T.danger,color:"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}},"Confirm Delete"),
+                    h('button',{onClick:()=>setDelConfirm(null),style:{padding:"7px 12px",borderRadius:10,border:"1px solid rgba(255,255,255,0.15)",background:"transparent",color:T.muted,fontSize:12,cursor:"pointer"}},"Cancel")
+                  )
+                :h('button',{onClick:()=>setDelConfirm(s.key),style:{padding:"7px 12px",borderRadius:10,border:"1px solid rgba(239,68,68,0.2)",background:"transparent",color:T.danger,fontSize:12,fontWeight:700,cursor:"pointer"}},"🗑️ Delete")
+            )
+          )
+        );
+      })
+    )
+  );
+}
+
+// ── TESTS TAB ──────────────────────────────────────────────────────────────
+function TestsTab({data,patch,showToast}){
+  const [view,setView]=useState("list");
+  const [editTest,setEditTest]=useState(null);
+  const tests=data.settings.tests||[];
+
+  function saveTest(t){
+    patch(p=>{const ex=(p.settings.tests||[]).find(x=>x.id===t.id);const ts=ex?(p.settings.tests||[]).map(x=>x.id===t.id?t:x):[...(p.settings.tests||[]),t];return{...p,settings:{...p.settings,tests:ts}};});
+    setView("list");showToast("Test saved ✅");
+  }
+  function delTest(id){patch(p=>({...p,settings:{...p.settings,tests:(p.settings.tests||[]).filter(t=>t.id!==id)}}));showToast("Test deleted");}
+  function toggleActive(id){patch(p=>({...p,settings:{...p.settings,tests:(p.settings.tests||[]).map(t=>({...t,active:t.id===id?!t.active:false}))}}));}
+  function releaseResults(id){
+    // Mark all student pending scores for this test as released
+    patch(p=>{
+      const students={...p.students};
+      Object.keys(students).forEach(k=>{
+        const s=students[k];
+        if(s.quizScores?.some(q=>q.pending&&q.testTitle)){
+          students[k]={...s,quizScores:s.quizScores.map(q=>(!q.pending||q.released)?q:{...q,pending:false,released:true})};
+        }
+      });
+      const tests=(p.settings.tests||[]).map(t=>t.id===id?{...t,resultsReleased:true}:t);
+      return{...p,students,settings:{...p.settings,tests}};
+    });
+    showToast("Results released to students ✅");
+  }
+
+  if(view==="create"||view==="edit")return h(TestBuilder,{onSave:saveTest,onBack:()=>setView("list"),existing:view==="edit"?editTest:null});
+
+  return h('div',null,
+    h('div',{style:{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:16}},
+      h('div',{style:{color:"#fff",fontFamily:"'Playfair Display',serif",fontSize:18}},"Manage Tests"),
+      h(GoldBtn,{onClick:()=>setView("create"),style:{fontSize:13,padding:"10px 18px"}},"+ Create Test")
+    ),
+    !tests.length
+      ?h(Card,{style:{textAlign:"center",color:T.muted,padding:40}},h('div',{style:{fontSize:32,marginBottom:8}},"📋"),h('div',null,"No tests yet. Create one to assign to students!"))
+      :tests.map(t=>
+          h(Card,{key:t.id,style:{marginBottom:10,borderColor:t.active?`${T.gold}55`:undefined}},
+            h('div',{style:{display:"flex",alignItems:"flex-start",gap:12}},
+              h('div',{style:{flex:1}},
+                h('div',{style:{color:"#fff",fontWeight:700,fontSize:15}},t.title),
+                h('div',{style:{color:T.muted,fontSize:12,marginTop:2}},`${t.questions.length} question${t.questions.length!==1?"s":""} · ⏱️ ${t.timeLimitSec||30}s/question · ${t.scheduledDate||"No date set"}`),
+                t.active&&h('span',{style:{display:"inline-block",marginTop:6,padding:"2px 10px",background:"rgba(34,197,94,0.15)",border:`1px solid ${T.success}44`,borderRadius:20,color:T.success,fontSize:11,fontWeight:700}},"🟢 ACTIVE – visible to students"),
+                t.resultsReleased&&h('span',{style:{display:"inline-block",marginTop:6,marginLeft:6,padding:"2px 10px",background:"rgba(96,165,250,0.15)",border:"1px solid rgba(96,165,250,0.3)",borderRadius:20,color:"#93c5fd",fontSize:11,fontWeight:700}},"📢 Results Released")
+              ),
+              h('div',{style:{display:"flex",flexDirection:"column",gap:6,flexShrink:0}},
+                h('button',{onClick:()=>toggleActive(t.id),style:{padding:"6px 12px",borderRadius:8,border:`1px solid ${t.active?"rgba(239,68,68,0.3)":"rgba(34,197,94,0.3)"}`,background:"transparent",color:t.active?T.danger:T.success,fontWeight:700,fontSize:12,cursor:"pointer"}},t.active?"Deactivate":"Activate"),
+                !t.resultsReleased&&h('button',{onClick:()=>releaseResults(t.id),style:{padding:"6px 12px",borderRadius:8,border:"1px solid rgba(96,165,250,0.3)",background:"transparent",color:"#93c5fd",fontWeight:700,fontSize:12,cursor:"pointer"}},"📢 Release Results"),
+                h('button',{onClick:()=>{setEditTest(t);setView("edit");},style:{padding:"6px 12px",borderRadius:8,border:"1px solid rgba(255,255,255,0.15)",background:"transparent",color:"#fff",fontWeight:700,fontSize:12,cursor:"pointer"}},"Edit"),
+                h('button',{onClick:()=>delTest(t.id),style:{padding:"6px 12px",borderRadius:8,border:"1px solid rgba(239,68,68,0.2)",background:"transparent",color:T.danger,fontWeight:700,fontSize:12,cursor:"pointer"}},"Delete")
+              )
+            )
+          )
+        )
+  );
+}
+
+function TestBuilder({onSave,onBack,existing}){
+  const [title,setTitle]=useState(existing?.title||"");
+  const [date,setDate]=useState(existing?.scheduledDate||"");
+  const [timeLimitSec,setTimeLimitSec]=useState(existing?.timeLimitSec||30);
+  const [questions,setQuestions]=useState(existing?.questions||[]);
+  const [aiTopic,setAiTopic]=useState("");
+  const [aiCount,setAiCount]=useState("5");
+  const [genLoading,setGenLoading]=useState(false);
+  const [err,setErr]=useState("");
+  const [toast,setToast]=useState("");
+
+  function addQ(){setQuestions(p=>[...p,{type:"mix",q:"",options:["","","",""],answer:"",colorHex:""}]);}
+  function updQ(i,f,v){setQuestions(p=>p.map((q,j)=>j===i?{...q,[f]:v}:q));}
+  function updOpt(i,oi,v){setQuestions(p=>p.map((q,j)=>j===i?{...q,options:q.options.map((o,k)=>k===oi?v:o)}:q));}
+  function removeQ(i){setQuestions(p=>p.filter((_,j)=>j!==i));}
+
+  async function genAI(){
+    if(!aiTopic.trim()){setErr("Enter a topic first");return;}
+    setGenLoading(true);setErr("");
+    try{
+      const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:2000,
+          system:`You are a colour science teacher creating a quiz for SS1 Nigerian students. Generate exactly ${aiCount} multiple choice questions. Include a mix of colour mixing questions AND colour identification questions. For colour identification questions use type "identify" and include a colorHex field. Return ONLY valid JSON array, no markdown. Format: [{"type":"mix","q":"question","options":["A","B","C","D"],"answer":"exact option"},{"type":"identify","q":"What is the name of this colour?","colorHex":"#hexcode","options":["A","B","C","D"],"answer":"exact option"}]`,
+          messages:[{role:"user",content:`Topic: ${aiTopic}. Generate ${aiCount} colour science questions for SS1.`}]})});
+      const d=await r.json();const raw=d.content?.[0]?.text||"[]";
+      const parsed=JSON.parse(raw.replace(/```json?/g,"").replace(/```/g,"").trim());
+      if(!Array.isArray(parsed)||!parsed.length)throw new Error("bad");
+      setQuestions(p=>[...p,...parsed]);
+      setToast(`✅ Added ${parsed.length} AI questions!`);setTimeout(()=>setToast(""),2500);
+    }catch{setErr("AI generation failed. Try again or add questions manually.");}
+    setGenLoading(false);
+  }
+
+  function submit(){
+    if(!title.trim()){setErr("Enter a test title");return;}
+    if(!questions.length){setErr("Add at least one question");return;}
+    for(let i=0;i<questions.length;i++){const q=questions[i];if(!q.q.trim()){setErr(`Q${i+1} is empty`);return;}if(q.options.some(o=>!o.trim())){setErr(`Q${i+1} has empty options`);return;}if(!q.answer.trim()){setErr(`Q${i+1} has no correct answer`);return;}if(!q.options.includes(q.answer)){setErr(`Q${i+1}: correct answer must match an option exactly`);return;}}
+    setErr("");onSave({id:existing?.id||Date.now().toString(),title:title.trim(),scheduledDate:date,timeLimitSec,questions,active:existing?.active||false,resultsReleased:existing?.resultsReleased||false});
+  }
+
+  return h('div',{style:{maxWidth:640,margin:"0 auto"}},
+    h(Toast,{msg:toast}),
+    h('div',{style:{display:"flex",alignItems:"center",gap:12,marginBottom:20}},
+      h(BackBtn,{onClick:onBack}),
+      h('h2',{style:{color:"#fff",margin:0,fontFamily:"'Playfair Display',serif",fontSize:20}},existing?"Edit Test":"Create Test")
+    ),
+    h(Card,{style:{marginBottom:14}},
+      h(LabelTxt,null,"Test Title"),
+      h(FieldInput,{value:title,onChange:e=>setTitle(e.target.value),placeholder:"e.g. Week 3 Colour Mixing Quiz"}),
+      h(LabelTxt,null,"Time Per Question (seconds)"),
+      h('div',{style:{display:"flex",gap:8,marginBottom:14,flexWrap:"wrap"}},
+        [15,20,30,45,60].map(s=>
+          h('button',{key:s,onClick:()=>setTimeLimitSec(s),style:{padding:"8px 16px",borderRadius:10,border:`1px solid ${timeLimitSec===s?T.gold:"rgba(255,255,255,0.15)"}`,background:timeLimitSec===s?"rgba(201,162,39,0.15)":"transparent",color:timeLimitSec===s?T.goldL:"#fff",fontSize:13,fontWeight:700,cursor:"pointer"}},`${s}s`)
+        )
+      ),
+      h(LabelTxt,null,"Scheduled Date (optional)"),
+      h(FieldInput,{type:"date",value:date,onChange:e=>setDate(e.target.value)})
+    ),
+    h(Card,{style:{marginBottom:14,borderColor:`${T.gold}33`}},
+      h('div',{style:{fontSize:13,fontWeight:700,color:T.goldL,marginBottom:10}},"🤖 AI Question Generator"),
+      h(LabelTxt,null,"Topic / Focus Area"),
+      h(FieldInput,{value:aiTopic,onChange:e=>setAiTopic(e.target.value),placeholder:"e.g. primary colours, colour mixing, secondary colours"}),
+      h('div',{style:{display:"flex",gap:10,alignItems:"center",marginBottom:10}},
+        h('span',{style:{color:T.muted,fontSize:13,flex:1}},"Number of questions:"),
+        h('select',{value:aiCount,onChange:e=>setAiCount(e.target.value),style:{padding:"8px 12px",background:"rgba(255,255,255,0.08)",border:"1px solid rgba(255,255,255,0.15)",borderRadius:8,color:"#fff",fontSize:14}},
+          [3,5,8,10].map(n=>h('option',{key:n,value:n},`${n} questions`))
+        )
+      ),
+      h(GoldBtn,{onClick:genAI,disabled:genLoading,style:{width:"100%",justifyContent:"center"}},
+        genLoading?h(Fragment,null,h('span',{style:{display:"inline-block",animation:"spin .8s linear infinite"}},"🌀"),"Generating…"):"✨ Generate with AI"
+      )
+    ),
+    h('div',{style:{marginBottom:14}},
+      h('div',{style:{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}},
+        h('div',{style:{color:"#fff",fontWeight:700,fontSize:15}},`Questions (${questions.length})`),
+        h('button',{onClick:addQ,style:{padding:"7px 14px",borderRadius:10,border:`1px solid ${T.gold}55`,background:"transparent",color:T.goldL,fontWeight:700,fontSize:13,cursor:"pointer"}},"+ Add Manually")
+      ),
+      questions.map((q,i)=>
+        h(Card,{key:i,style:{marginBottom:10}},
+          h('div',{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}},
+            h('div',{style:{color:T.gold,fontWeight:700,fontSize:13}},`Question ${i+1}`),
+            h('button',{onClick:()=>removeQ(i),style:{background:"rgba(239,68,68,0.15)",border:"none",color:T.danger,borderRadius:6,padding:"3px 8px",cursor:"pointer",fontSize:12}},"Remove")
+          ),
+          h('div',{style:{display:"flex",gap:8,marginBottom:10}},
+            ["mix","identify"].map(tp=>
+              h('button',{key:tp,onClick:()=>updQ(i,"type",tp),style:{padding:"5px 12px",borderRadius:8,border:`1px solid ${q.type===tp?T.gold:"rgba(255,255,255,0.15)"}`,background:q.type===tp?"rgba(201,162,39,0.15)":"transparent",color:q.type===tp?T.goldL:"#fff",fontSize:12,fontWeight:700,cursor:"pointer"}},tp==="mix"?"🎨 Mix Question":"🔴 Identify Colour")
+            )
+          ),
+          q.type==="identify"&&h(Fragment,null,
+            h(LabelTxt,null,"Colour Hex Code (the colour students will see)"),
+            h(FieldInput,{value:q.colorHex||"",onChange:e=>updQ(i,"colorHex",e.target.value),placeholder:"e.g. #FF0000 for Red"}),
+            q.colorHex&&h('div',{style:{width:50,height:50,borderRadius:12,background:q.colorHex,marginBottom:10,border:"2px solid rgba(255,255,255,0.2)"}})
+          ),
+          h(LabelTxt,null,"Question Text"),
+          h(FieldInput,{value:q.q,onChange:e=>updQ(i,"q",e.target.value),placeholder:"Enter question text…"}),
+          h(LabelTxt,null,"Options (A / B / C / D)"),
+          q.options.map((opt,oi)=>h(FieldInput,{key:oi,value:opt,onChange:e=>updOpt(i,oi,e.target.value),placeholder:`Option ${["A","B","C","D"][oi]}`})),
+          h(LabelTxt,null,"Correct Answer"),
+          h('select',{value:q.answer,onChange:e=>updQ(i,"answer",e.target.value),style:{width:"100%",padding:"12px 16px",background:"rgba(255,255,255,0.07)",border:"1.5px solid rgba(255,255,255,0.15)",borderRadius:12,color:"#fff",fontSize:15,outline:"none",marginBottom:4}},
+            h('option',{value:""},"Select correct answer…"),
+            q.options.filter(o=>o.trim()).map((o,oi)=>h('option',{key:oi,value:o},o))
+          )
+        )
+      )
+    ),
+    err&&h('div',{style:{color:"#f87171",fontSize:13,fontWeight:600,background:"rgba(239,68,68,0.1)",borderRadius:8,padding:"10px 14px",marginBottom:12}},err),
+    h(NavyBtn,{onClick:submit,style:{width:"100%",justifyContent:"center",fontSize:16}},`💾 ${existing?"Save Changes":"Save Test"}`)
+  );
+}
+
+// ── SETTINGS TAB ───────────────────────────────────────────────────────────
+function SettingsTab({data,patch,showToast}){
+  const [limit,setLimit]=useState(data.settings.dailyLimitMin);
+  const [msg,setMsg]=useState(data.settings.shutdownMsg);
+  const [saved,setSaved]=useState(false);
+
+  function save(){
+    patch(p=>({...p,settings:{...p.settings,dailyLimitMin:+limit,shutdownMsg:msg}}));
+    setSaved(true);setTimeout(()=>setSaved(false),2500);showToast("Settings saved ✅");
+  }
+  function exportCSV(){
+    const rows=[["Name","ID","Total XP","Mixes","Quizzes","Avg Score %","Today Usage (min)"]];
+    const today=TODAY();
+    Object.values(data.students).forEach(s=>{
+      const avg=s.quizScores?.length?Math.round(s.quizScores.reduce((a,q)=>a+q.pct,0)/s.quizScores.length):0;
+      const usedMin=Math.round((s.usageLog?.[today]?.usedSec||0)/60);
+      rows.push([s.name,s.id,s.totalXP||0,s.history?.length||0,s.quizScores?.length||0,avg,usedMin]);
+    });
+    const csv=rows.map(r=>r.join(",")).join("\n");
+    const a=document.createElement("a");a.href="data:text/csv;charset=utf-8,"+encodeURIComponent(csv);a.download="colormix_students.csv";a.click();
+    showToast("CSV exported ✅");
+  }
+
+  return h('div',{style:{display:"flex",flexDirection:"column",gap:14,maxWidth:440}},
+    h(Card,null,
+      h(LabelTxt,null,"Daily Usage Limit (minutes)"),
+      h('input',{type:"number",value:limit,onChange:e=>setLimit(e.target.value),min:5,max:180,style:{width:"100%",padding:"12px 14px",borderRadius:12,border:"1.5px solid rgba(255,255,255,0.15)",background:"rgba(255,255,255,0.08)",color:"#fff",fontSize:16,outline:"none",marginBottom:8}}),
+      h('div',{style:{color:T.muted,fontSize:12}},"Students are auto-logged out when they reach this limit. Resets at midnight.")
+    ),
+    h(Card,null,
+      h(LabelTxt,null,"Lab Closed Message"),
+      h('textarea',{value:msg,onChange:e=>setMsg(e.target.value),rows:3,style:{width:"100%",padding:"12px 14px",borderRadius:12,border:"1.5px solid rgba(255,255,255,0.15)",background:"rgba(255,255,255,0.08)",color:"#fff",fontSize:14,outline:"none",resize:"vertical"}}),
+      h('div',{style:{color:T.muted,fontSize:12,marginTop:6}},"Shown when lab is shut down")
+    ),
+    h(GoldBtn,{onClick:save,style:{width:"100%",justifyContent:"center",fontSize:16,background:saved?"linear-gradient(135deg,#16a34a,#22c55e)":undefined}},saved?"✅ Saved!":"💾 Save Settings"),
+    h(NavyBtn,{onClick:exportCSV,style:{width:"100%",justifyContent:"center",fontSize:15}},"📥 Export Students CSV")
+  );
+}
+
+// ── ROOT ───────────────────────────────────────────────────────────────────
+function App(){
+  const [data,setData]=useState(load);
+  // Restore previous session — student stays logged in across reloads
+  const [user,setUser]=useState(()=>{
+    const s=loadSession();
+    if(!s)return null;
+    // Validate the saved session still exists and isn't blocked
+    if(s.role==="teacher")return s;
+    if(s.role==="student"){
+      const d=load();
+      const stu=d.students[s.key];
+      if(!stu||stu.blocked)return null; // account deleted or blocked — force re-login
+      // If daily limit was reached yesterday, it's a new day — let them back in
+      const today=TODAY();
+      const todayLog=stu.usageLog?.[today]||{usedSec:0};
+      const limitSec=(d.settings.dailyLimitMin||30)*60;
+      // They can be restored if today's usage < limit
+      return s; // TimeLimitWrapper will handle expired check with fresh TODAY()
+    }
+    return null;
+  });
+
+  function handleLogin(u){
+    if(u.role==="student"){
+      setData(p=>{
+        const ex=p.students[u.key];
+        if(!ex){const nd={...p,students:{...p.students,[u.key]:{name:u.name,id:u.id,history:[],quizScores:[],totalXP:0,usageLog:{},blocked:false,blockReason:""}}};persist(nd);return nd;}
+        return p;
+      });
+    }
+    persistSession(u);
+    setUser(u);
+  }
+  function handleLogout(){
+    persistSession(null);
+    setUser(null);
+  }
+  function updateData(nd){setData(nd);persist(nd);}
+  return h('div',{style:{minHeight:"100vh",background:T.bg}},
+    !user&&h(LoginPage,{data,onLogin:handleLogin}),
+    user?.role==="student"&&h(TimeLimitWrapper,{user,data,setData:updateData,onLogout:handleLogout}),
+    user?.role==="teacher"&&h(TeacherDashboard,{data,setData:updateData,onLogout:handleLogout})
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(h(App,null));
+</script>
+</body>
+</html>
